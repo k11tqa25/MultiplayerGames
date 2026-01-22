@@ -1,8 +1,8 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import Home from './pages/Home';
-import CreateRoom from './pages/CreateRoom';
-import JoinRoom from './pages/JoinRoom';
-import Lobby from './pages/Lobby';
+import Home from './features/portal/Home';
+import CreateRoom from './features/portal/CreateRoom';
+import JoinRoom from './features/portal/JoinRoom';
+import Lobby from './features/lobby/Lobby';
 
 function App() {
     return (

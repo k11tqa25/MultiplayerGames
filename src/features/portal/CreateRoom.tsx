@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button } from '../components/ui/Button';
+import { useUser } from '../../core/contexts/UserContext';
+import { Button } from '../../core/components/ui/Button';
 import { ArrowLeft, Dices, Swords } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-import { cn } from '../lib/utils';
+import { supabase } from '../../core/lib/supabase';
+import { cn } from '../../core/lib/utils';
 
 const AVAILABLE_GAMES = [
     {
@@ -27,6 +28,7 @@ const AVAILABLE_GAMES = [
 
 export default function CreateRoom() {
     const navigate = useNavigate();
+    const { user: currentUser } = useUser();
     const [selectedGame, setSelectedGame] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
 
@@ -35,36 +37,24 @@ export default function CreateRoom() {
         setLoading(true);
 
         try {
-            // Ensure we are authenticated (Anonymous sign-in)
-            let { data: authData } = await supabase.auth.getSession();
-            let user = authData.session?.user;
+            if (!currentUser) throw new Error('User not loaded');
 
-            if (!user) {
-                const { data: signInData, error: signInError } = await supabase.auth.signInAnonymously();
-                if (signInError) throw signInError;
-                user = signInData.user!;
-            }
-
-            const hostId = user.id;
+            const hostId = currentUser.id;
             const code = Math.floor(100000 + Math.random() * 900000).toString();
 
-            const { data, error } = await supabase
+            const { error } = await supabase
                 .from('rooms')
                 .insert({
                     code,
                     host_id: hostId,
                     game_type: selectedGame,
                     status: 'waiting',
-                    players: [{ id: hostId, name: 'Host', isHost: true }]
+                    players: [{ id: hostId, name: currentUser.name, isHost: true }]
                 })
                 .select()
                 .single();
 
             if (error) throw error;
-
-            // Save user info for the UI
-            sessionStorage.setItem('userId', hostId);
-            sessionStorage.setItem('userName', 'Host');
 
             navigate(`/room/${code}`);
         } catch (error: any) {
