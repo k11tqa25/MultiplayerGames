@@ -1,0 +1,27 @@
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import Home from './pages/Home';
+import CreateRoom from './pages/CreateRoom';
+import JoinRoom from './pages/JoinRoom';
+import Lobby from './pages/Lobby';
+
+function App() {
+    return (
+        <BrowserRouter>
+            <div className="min-h-screen w-full bg-background text-foreground flex flex-col items-center justify-center p-4">
+                {/* Background effects */}
+                <div className="fixed inset-0 -z-10 h-full w-full bg-background [background:radial-gradient(125%_125%_at_50%_10%,#000_40%,#63e_100%)]"></div>
+
+                <div className="w-full max-w-4xl">
+                    <Routes>
+                        <Route path="/" element={<Home />} />
+                        <Route path="/create" element={<CreateRoom />} />
+                        <Route path="/join" element={<JoinRoom />} />
+                        <Route path="/room/:code" element={<Lobby />} />
+                    </Routes>
+                </div>
+            </div>
+        </BrowserRouter>
+    );
+}
+
+export default App;
