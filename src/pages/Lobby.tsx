@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { supabase, type Room } from '../lib/supabase';
+import { supabase, type Room, type Player } from '../lib/supabase';
 import { Button } from '../components/ui/Button';
 import { Loader2, Copy, Check } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -9,13 +9,15 @@ export default function Lobby() {
     const { code } = useParams();
     const navigate = useNavigate();
     const [room, setRoom] = useState<Room | null>(null);
+    const [presencePlayers, setPresencePlayers] = useState<Player[]>([]);
     const [copied, setCopied] = useState(false);
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
     useEffect(() => {
         const userId = sessionStorage.getItem('userId');
+        const userName = sessionStorage.getItem('userName') || 'Anonymous';
         if (!userId) {
-            navigate('/'); // If no user session, go home
+            navigate('/');
             return;
         }
         setCurrentUserId(userId);
@@ -23,53 +25,101 @@ export default function Lobby() {
         if (!code) return;
 
         // Initial fetch
-        supabase
-            .from('rooms')
-            .select('*')
-            .eq('code', code)
-            .single()
-            .then(({ data, error }) => {
-                if (error) {
-                    console.error(error);
-                    navigate('/');
-                } else {
-                    setRoom(data);
-                }
-            });
+        const fetchRoom = async () => {
+            const { data, error } = await supabase
+                .from('rooms')
+                .select('*')
+                .eq('code', code)
+                .single();
 
-        // Subscribe to realtime updates
-        const subscription = supabase
-            .channel(`room:${code}`)
+            if (error) {
+                console.error(error);
+                navigate('/');
+            } else {
+                setRoom(data);
+            }
+        };
+
+        fetchRoom();
+
+        // Subscribe to realtime updates and Presence
+        const channel = supabase.channel(`room:${code}`, {
+            config: {
+                presence: {
+                    key: userId,
+                },
+            },
+        });
+
+        channel
             .on('postgres_changes', {
                 event: '*',
                 schema: 'public',
                 table: 'rooms',
                 filter: `code=eq.${code}`
             }, (payload) => {
-                console.log('Change received!', payload);
                 setRoom(payload.new as Room);
             })
-            .subscribe();
+            .on('presence', { event: 'sync' }, () => {
+                const newStateData = channel.presenceState();
+                const players: Player[] = [];
+
+                for (const key in newStateData) {
+                    const presenceEntries = newStateData[key] as any;
+                    if (presenceEntries.length > 0) {
+                        players.push(presenceEntries[0]);
+                    }
+                }
+                setPresencePlayers(players);
+            })
+            .subscribe(async (status) => {
+                if (status === 'SUBSCRIBED') {
+                    // Check if we are the host from the room data
+                    // We need to wait for room data to be fetched if possible
+                    // But we can just track our presence now
+                    await channel.track({
+                        id: userId,
+                        name: userName,
+                        isHost: false, // We'll determine this in the UI
+                        joinedAt: new Date().toISOString(),
+                    });
+                }
+            });
 
         return () => {
-            subscription.unsubscribe();
+            channel.unsubscribe();
         };
     }, [code, navigate]);
 
     const copyCode = () => {
         navigator.clipboard.writeText(code!);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        setCopied(false); // Reset first for animation
+        setTimeout(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        }, 10);
     };
 
     const startGame = async () => {
-        // Logic to start game would go here
-        // For now we just update status
-        if (!room) return;
-        await supabase
+        if (!room || !isHost) return;
+
+        // Host updates the room status AND the final player list
+        // This is where we persist the players who were present
+        const { error } = await supabase
             .from('rooms')
-            .update({ status: 'playing' })
+            .update({
+                status: 'playing',
+                players: presencePlayers.map(p => ({
+                    ...p,
+                    isHost: p.id === room.host_id
+                }))
+            })
             .eq('id', room.id);
+
+        if (error) {
+            console.error('Error starting game:', error);
+            alert('Failed to start game: ' + error.message);
+        }
     };
 
     if (!room) {
@@ -82,8 +132,11 @@ export default function Lobby() {
     }
 
     const isHost = room.host_id === currentUserId;
-    const playerCount = room.players?.length || 0;
-    const canStart = isHost && playerCount >= 2; // Requires at least 2 players for most games
+
+    // Use players from room if game started, otherwise use Presence
+    const displayPlayers = room.status === 'playing' ? room.players : presencePlayers;
+    const playerCount = displayPlayers.length;
+    const canStart = isHost && playerCount >= 2;
 
     return (
         <div className="w-full max-w-2xl mx-auto space-y-8 fade-in">
@@ -112,15 +165,17 @@ export default function Lobby() {
                 </h3>
 
                 <div className="space-y-3">
-                    {room.players?.map((player: any) => (
+                    {displayPlayers.map((player: Player) => (
                         <div key={player.id} className="flex items-center gap-4 p-3 rounded-lg bg-background/50 border border-white/5">
                             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center font-bold text-lg">
-                                {player.name[0]}
+                                {player.name ? player.name[0] : '?'}
                             </div>
                             <div className="flex-1">
                                 <p className="font-medium flex items-center gap-2">
                                     {player.name}
-                                    {player.isHost && <span className="text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded">HOST</span>}
+                                    {(player.isHost || player.id === room.host_id) && (
+                                        <span className="text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded">HOST</span>
+                                    )}
                                     {player.id === currentUserId && <span className="text-xs text-muted-foreground">(You)</span>}
                                 </p>
                             </div>
@@ -146,12 +201,16 @@ export default function Lobby() {
                 </div>
             )}
 
-            {/* Placeholder for Game Board if status is playing */}
             {room.status === 'playing' && (
                 <div className="fixed inset-0 z-50 bg-background/90 backdrop-blur-xl flex flex-col items-center justify-center p-4">
-                    <h1 className="text-4xl font-bold mb-4">Game Started!</h1>
-                    <p className="text-xl text-muted-foreground mb-8">This is where the game board would render.</p>
-                    <Button variant="outline" onClick={() => window.location.reload()}>Leave Game</Button>
+                    <div className="max-w-md text-center">
+                        <h1 className="text-4xl font-bold mb-4">Game Started!</h1>
+                        <p className="text-xl text-muted-foreground mb-8">
+                            Only the Host was able to update the room settings.
+                            All players are now synchronized.
+                        </p>
+                        <Button variant="outline" onClick={() => window.location.reload()}>Back to Lobby</Button>
+                    </div>
                 </div>
             )}
         </div>

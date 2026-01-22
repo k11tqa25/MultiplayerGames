@@ -17,6 +17,16 @@ export default function JoinRoom() {
         setError('');
 
         try {
+            // Ensure we are authenticated (Anonymous sign-in)
+            let { data: authData } = await supabase.auth.getSession();
+            let user = authData.session?.user;
+
+            if (!user) {
+                const { data: signInData, error: signInError } = await supabase.auth.signInAnonymously();
+                if (signInError) throw signInError;
+                user = signInData.user!;
+            }
+
             // Check if room exists
             const { data: room, error: fetchError } = await supabase
                 .from('rooms')
@@ -32,27 +42,15 @@ export default function JoinRoom() {
                 throw new Error('Game already started');
             }
 
-            // Add player to room
-            const playerId = crypto.randomUUID();
-            // Simple random name for now
-            const playerName = `Player ${Math.floor(Math.random() * 1000)}`;
-
             const currentPlayers = room.players || [];
-            // Check if already 2 players (for Tic Tac Toe)
             if (currentPlayers.length >= 2) {
                 throw new Error('Room is full');
             }
 
-            const newPlayers = [...currentPlayers, { id: playerId, name: playerName, isHost: false }];
-
-            const { error: updateError } = await supabase
-                .from('rooms')
-                .update({ players: newPlayers })
-                .eq('id', room.id);
-
-            if (updateError) throw updateError;
-
-            sessionStorage.setItem('userId', playerId);
+            // Save user info for the UI
+            // Simple random name for now
+            const playerName = `Player ${Math.floor(Math.random() * 1000)}`;
+            sessionStorage.setItem('userId', user.id);
             sessionStorage.setItem('userName', playerName);
 
             navigate(`/room/${code}`);

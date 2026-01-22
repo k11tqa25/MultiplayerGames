@@ -9,6 +9,13 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+export type Player = {
+    id: string;
+    name: string;
+    isHost: boolean;
+    joinedAt?: string;
+};
+
 export type Room = {
     id: string;
     created_at: string;
@@ -16,5 +23,5 @@ export type Room = {
     host_id: string;
     game_type: string;
     status: 'waiting' | 'playing' | 'finished';
-    players: any[];
+    players: Player[];
 };

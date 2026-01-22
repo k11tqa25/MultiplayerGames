@@ -17,19 +17,32 @@ create table rooms (
 -- Enable Row Level Security (RLS)
 alter table rooms enable row level security;
 
--- Create policies (For this MVP, we'll allow public access to simplify)
--- In a real app, you'd want stricter policies based on user auth
-create policy "Enable read access for all users"
+-- 1. Allow anyone to VIEW rooms (so they can join)
+-- In a real app, you might only show rooms with status 'waiting'
+create policy "Anyone can view active rooms"
 on rooms for select
-using (true);
+using (status = 'waiting' or status = 'playing');
 
-create policy "Enable insert for all users"
+-- 2. Allow any logged-in user to CREATE a room
+-- This automatically makes them the host by linking their UID
+create policy "Authenticated users can create rooms"
 on rooms for insert
-with check (true);
+to authenticated
+with check (auth.uid() = host_id);
 
-create policy "Enable update for all users"
+-- 3. Only the HOST can update the room settings
+-- This prevents a random player from forcing the game to start or changing the map
+create policy "Only the host can modify room settings"
 on rooms for update
-using (true);
+to authenticated
+using (auth.uid() = host_id)
+with check (auth.uid() = host_id);
+
+-- 4. Prevent anyone from deleting rooms (or only the host)
+create policy "Only host can delete their room"
+on rooms for delete
+to authenticated
+using (auth.uid() = host_id);
 ```
 
 ## Realtime

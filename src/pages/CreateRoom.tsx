@@ -35,11 +35,18 @@ export default function CreateRoom() {
         setLoading(true);
 
         try {
-            // Generate a 6-digit code
-            const code = Math.floor(100000 + Math.random() * 900000).toString();
+            // Ensure we are authenticated (Anonymous sign-in)
+            let { data: authData } = await supabase.auth.getSession();
+            let user = authData.session?.user;
 
-            // We will create a random host ID since we don't have auth yet
-            const hostId = crypto.randomUUID();
+            if (!user) {
+                const { data: signInData, error: signInError } = await supabase.auth.signInAnonymously();
+                if (signInError) throw signInError;
+                user = signInData.user!;
+            }
+
+            const hostId = user.id;
+            const code = Math.floor(100000 + Math.random() * 900000).toString();
 
             const { data, error } = await supabase
                 .from('rooms')
@@ -55,14 +62,14 @@ export default function CreateRoom() {
 
             if (error) throw error;
 
-            // Save user ID to session storage so we know who we are
+            // Save user info for the UI
             sessionStorage.setItem('userId', hostId);
             sessionStorage.setItem('userName', 'Host');
 
             navigate(`/room/${code}`);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error creating room:', error);
-            alert('Failed to create room. Please try again.');
+            alert(error.message || 'Failed to create room. Please try again.');
         } finally {
             setLoading(false);
         }
