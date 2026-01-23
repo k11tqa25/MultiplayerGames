@@ -16,6 +16,15 @@ export type Player = {
     joinedAt?: string;
 };
 
+export type PlayerReadyState = {
+    [userId: string]: boolean;
+};
+
+export type GameSettings = {
+    playerReadyStates?: PlayerReadyState;
+    customSettings?: Record<string, any>;
+};
+
 export type Room = {
     id: string;
     created_at: string;
@@ -24,4 +33,13 @@ export type Room = {
     game_type: string;
     status: 'waiting' | 'playing' | 'finished';
     players: Player[];
+    game_settings?: GameSettings;
+};
+
+export type GameState<T = any> = {
+    id: string;
+    room_id: string;
+    game_type: string;
+    state: T;
+    updated_at: string;
 };

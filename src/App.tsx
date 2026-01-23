@@ -3,6 +3,8 @@ import Home from './features/portal/Home';
 import CreateRoom from './features/portal/CreateRoom';
 import JoinRoom from './features/portal/JoinRoom';
 import Lobby from './features/lobby/Lobby';
+import GameRouter from './features/game/GameRouter';
+import RoomLayout from './features/room/RoomLayout';
 
 function App() {
     return (
@@ -16,7 +18,10 @@ function App() {
                         <Route path="/" element={<Home />} />
                         <Route path="/create" element={<CreateRoom />} />
                         <Route path="/join" element={<JoinRoom />} />
-                        <Route path="/room/:code" element={<Lobby />} />
+                        <Route path="/room/:code" element={<RoomLayout />}>
+                            <Route index element={<Lobby />} />
+                            <Route path="game" element={<GameRouter />} />
+                        </Route>
                     </Routes>
                 </div>
             </div>

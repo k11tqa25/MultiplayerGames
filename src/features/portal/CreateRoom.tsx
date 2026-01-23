@@ -2,35 +2,19 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '../../core/contexts/UserContext';
 import { Button } from '../../core/components/ui/Button';
-import { ArrowLeft, Dices, Swords } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../../core/lib/supabase';
 import { cn } from '../../core/lib/utils';
-
-const AVAILABLE_GAMES = [
-    {
-        id: 'tictactoe',
-        name: 'Tic Tac Toe',
-        description: 'Classic 3x3 strategy game',
-        icon: Dices,
-        color: 'from-blue-500/20 to-cyan-500/20',
-        border: 'border-cyan-500/50'
-    },
-    {
-        id: 'battle',
-        name: 'Battle Arena',
-        description: 'Turn-based combat (Coming Soon)',
-        icon: Swords,
-        color: 'from-red-500/20 to-orange-500/20',
-        border: 'border-orange-500/50',
-        disabled: true
-    }
-];
+import { getAvailableGames } from '../../core/config/gameRegistry';
 
 export default function CreateRoom() {
     const navigate = useNavigate();
     const { user: currentUser } = useUser();
     const [selectedGame, setSelectedGame] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+
+    // Get available games from registry (defaults to 'guest' role)
+    const availableGames = getAvailableGames('guest');
 
     const handleCreate = async () => {
         if (!selectedGame) return;
@@ -75,7 +59,7 @@ export default function CreateRoom() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {AVAILABLE_GAMES.map((game) => (
+                {availableGames.map((game) => (
                     <button
                         key={game.id}
                         disabled={game.disabled}
@@ -93,7 +77,12 @@ export default function CreateRoom() {
                             <game.icon className="w-8 h-8" />
                         </div>
                         <h3 className="text-xl font-bold mb-1">{game.name}</h3>
-                        <p className="text-sm text-muted-foreground">{game.description}</p>
+                        <p className="text-sm text-muted-foreground mb-2">{game.description}</p>
+                        {game.suggestedPlayers && (
+                            <p className="text-xs text-primary/80 font-medium">
+                                {game.suggestedPlayers}
+                            </p>
+                        )}
                     </button>
                 ))}
             </div>
