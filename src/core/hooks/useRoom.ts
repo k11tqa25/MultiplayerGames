@@ -11,6 +11,14 @@ export function useRoom(code: string | undefined) {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    const [kickError, setKickError] = useState<string | null>(null);
+
+    const GAME_CAPACITIES: Record<string, number> = {
+        'tictactoe': 2,
+    };
+
+    const getMaxPlayers = (gameType: string) => GAME_CAPACITIES[gameType] || 4;
+
     const fetchRoom = useCallback(async () => {
         if (!code) return;
         const { data, error } = await supabase
@@ -50,6 +58,13 @@ export function useRoom(code: string | undefined) {
                     setRoom(payload.new as Room);
                 }
             })
+            .on('broadcast', { event: 'kick' }, (payload) => {
+                if (payload.payload.userId === user.id) {
+                    console.log('You have been kicked from the room');
+                    setKickError('You have been kicked by the host.');
+                    navigate('/');
+                }
+            })
             .on('presence', { event: 'sync' }, () => {
                 const newStateData = channel.presenceState();
                 console.log('Presence sync debug:', {
@@ -70,7 +85,19 @@ export function useRoom(code: string | undefined) {
                         }
                     });
                 }
-                setPresencePlayers(Array.from(playersMap.values()));
+                const players = Array.from(playersMap.values());
+
+                // Sort by join time to deterministically handle race conditions
+                // Older players (joined earlier) get priority
+                players.sort((a, b) => {
+                    const timeA = new Date(a.joinedAt || 0).getTime();
+                    const timeB = new Date(b.joinedAt || 0).getTime();
+                    if (timeA !== timeB) return timeA - timeB;
+                    // Secondary sort by ID for strict determinism if times are identical
+                    return a.id.localeCompare(b.id);
+                });
+
+                setPresencePlayers(players);
             })
             .subscribe(async (status) => {
                 console.log(`Subscription status for room ${code}: ${status}`);
@@ -88,7 +115,31 @@ export function useRoom(code: string | undefined) {
             console.log(`Unsubscribing from room ${code}`);
             channel.unsubscribe();
         };
-    }, [code, user?.id, user?.name, fetchRoom]);
+    }, [code, user?.id, user?.name, fetchRoom, navigate]);
+
+    // Effect to enforce max players
+    useEffect(() => {
+        if (!room || presencePlayers.length === 0 || !user) return;
+
+        const maxPlayers = getMaxPlayers(room.game_type);
+
+        // Find my index in the sorted list
+        const myIndex = presencePlayers.findIndex(p => p.id === user.id);
+
+        if (myIndex !== -1 && myIndex >= maxPlayers) {
+            // Use a timeout to allow UI to settle before kicking/redirecting
+            // This prevents a flash if the list is still stabilizing
+            const timer = setTimeout(() => {
+                console.warn(`Room full (Limit: ${maxPlayers}). You are player #${myIndex + 1}. Disconnecting.`);
+                setError('Room is full');
+                // We don't navigate immediately here to allow the Error UI to show? 
+                // Actually the Error UI in RoomLayout has a "Back to Home" button.
+                // But we should unsub functionality perhaps?
+                // The cleanup function of the main effect handles unsub via navigate/unmount.
+            }, 500);
+            return () => clearTimeout(timer);
+        }
+    }, [presencePlayers, room, user]);
 
     // Separate effect to listen for DELETES by ID, as the code-based filter may fail for DELETES
     useEffect(() => {
@@ -158,14 +209,25 @@ export function useRoom(code: string | undefined) {
         navigate(`/room/${code}`);
     };
 
+    const kickPlayer = async (playerId: string) => {
+        if (!code) return;
+        const channel = supabase.channel(`room:${code}`);
+        await channel.send({
+            type: 'broadcast',
+            event: 'kick',
+            payload: { userId: playerId }
+        });
+    };
+
     return {
         room,
         presencePlayers,
         isLoading,
-        error,
+        error: error || kickError, // Prioritize errors
         isHost: room?.host_id === user?.id,
         startGame,
         returnToLobby,
-        refreshRoom: fetchRoom
+        refreshRoom: fetchRoom,
+        kickPlayer
     };
 }

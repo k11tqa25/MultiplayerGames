@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 export default function Lobby() {
     const { code } = useParams();
     const navigate = useNavigate();
-    const { room, presencePlayers } = useOutletContext<ReturnType<typeof useRoom>>();
+    const { room, presencePlayers, kickPlayer } = useOutletContext<ReturnType<typeof useRoom>>();
     const [copied, setCopied] = useState(false);
 
     const copyCode = () => {
@@ -40,6 +40,7 @@ export default function Lobby() {
                         room={room}
                         presencePlayers={presencePlayers}
                         onLeaveRoom={handleLeaveRoom}
+                        onKickPlayer={kickPlayer}
                     />
                 );
             default:

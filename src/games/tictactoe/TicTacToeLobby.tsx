@@ -1,19 +1,21 @@
 import { Button } from '../../core/components/ui/Button';
 import { useGameLobby } from '../../core/hooks/useGameLobby';
 import { type Room, type Player } from '../../core/lib/supabase';
-import { CheckCircle2, Circle, LogOut, XCircle } from 'lucide-react';
+import { CheckCircle2, Circle, LogOut, XCircle, UserMinus } from 'lucide-react';
 import { useUser } from '../../core/contexts/UserContext';
 
 interface TicTacToeLobbyProps {
     room: Room;
     presencePlayers: Player[];
     onLeaveRoom: () => void;
+    onKickPlayer: (playerId: string) => void;
 }
 
 export function TicTacToeLobby({
     room,
     presencePlayers,
-    onLeaveRoom
+    onLeaveRoom,
+    onKickPlayer
 }: TicTacToeLobbyProps) {
     const { user } = useUser();
     const presencePlayerIds = presencePlayers.map(p => p.id);
@@ -52,6 +54,12 @@ export function TicTacToeLobby({
         }
     };
 
+    const handleKick = (playerId: string, playerName: string) => {
+        if (confirm(`Are you sure you want to kick ${playerName}?`)) {
+            onKickPlayer(playerId);
+        }
+    };
+
     return (
         <div className="space-y-6">
             {/* Player List with Ready States */}
@@ -71,7 +79,7 @@ export function TicTacToeLobby({
                         return (
                             <div
                                 key={player.id}
-                                className="flex items-center gap-4 p-3 rounded-lg bg-background/50 border border-white/5 transition-all hover:border-primary/20"
+                                className="flex items-center gap-4 p-3 rounded-lg bg-background/50 border border-white/5 transition-all hover:border-primary/20 group"
                             >
                                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center font-bold text-lg text-white shadow-lg shadow-primary/20">
                                     {player.name ? player.name[0].toUpperCase() : '?'}
@@ -91,6 +99,17 @@ export function TicTacToeLobby({
                                 </div>
                                 {!playerIsHost && (
                                     <div className="flex items-center gap-2">
+                                        {isHost && (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                title="Kick Player"
+                                                onClick={() => handleKick(player.id, player.name)}
+                                            >
+                                                <UserMinus className="w-4 h-4" />
+                                            </Button>
+                                        )}
                                         {playerIsReady ? (
                                             <CheckCircle2 className="w-5 h-5 text-green-500" />
                                         ) : (
